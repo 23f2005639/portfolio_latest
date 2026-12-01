@@ -7,16 +7,19 @@ Vite + React + TypeScript + Tailwind v4, set up the shadcn way (`components.json
 ```bash
 npm install
 npm run dev      # local
-npm run build    # outputs dist/
+npm run build    # outputs dist/, plus dist/work/<slug>.html per project (vite.config.ts)
+npm test         # the custom-palette contrast guard
 ```
 
-The Container Sentinel and BPIP explainers are ManimGX scenes in `explainers/scenes.py`:
+The explainers (Container Sentinel, BPIP, GUPTCHARA, PlanTo3D) are ManimGX scenes in `explainers/scenes.py`:
 
 ```bash
 manimgx render explainers/scenes.py ContainerSentinel -r 960x540 --fps 30
 ```
 
-Copy the result to `public/container.mp4` (or `parking.mp4` for `ParkingHotspots`).
+Copy the result to `public/container.mp4` (`parking.mp4` for `ParkingHotspots`, `guptchara-explainer.mp4` for `Guptchara`, `planto3d-explainer.mp4` for `PlanTo3D`).
+
+Each project has a page at `/work/<slug>`. Its text lives in `src/work.ts`, taken from the project's README and the resume; the build writes a copy of `index.html` per project with its own title and link-preview tags, so shared links show the project.
 
 Section headings use the resume's serif, Latin Modern Roman Bold (`public/fonts/lmroman10-bold.otf`, GUST Font License).
 

@@ -1,26 +1,29 @@
 import { lazy, Suspense, useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 import GlyphPortal from "@/components/ui/glyph-portal";
-import { ArrowDown, ArrowUpRight, FileText, GitHub, HuggingFace, Kaggle, LinkedIn, Mail, Palette } from "@/components/icons";
+import { ArrowDown, ArrowRight, ArrowUpRight, FileText, GitHub, HuggingFace, Kaggle, LinkedIn, Mail, Palette } from "@/components/icons";
+import { work, type Project } from "@/work";
 
 // WebGL glyphs load after the page: the name shows first, the glyphs fade in a moment later
 const GlyphBackground = lazy(() => import("@/components/ui/backgrounds-glyph"));
-const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
+export const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 // iOS Safari only has the video-specific fullscreen call
 type IOSVideo = HTMLVideoElement & { webkitEnterFullscreen?: () => void };
 const fullscreen = (video: IOSVideo) => (video.requestFullscreen ? video.requestFullscreen().catch(() => {}) : video.webkitEnterFullscreen?.());
 
-// plays only while on screen, fetched the first time it comes near; reduced motion gets poster + controls; tap for fullscreen
-function Clip({ src, poster, label, ratio }: { src: string; poster: string; label: string; ratio: string }) {
+// plays only while on screen, fetched the first time it comes near; reduced motion gets poster + controls;
+// tap or Enter for fullscreen, Space pauses (and it stays paused until Space again)
+export function Clip({ src, poster, label, ratio }: { src: string; poster: string; label: string; ratio: string }) {
   const ref = useRef<HTMLVideoElement>(null);
+  const held = useRef(false);
   useEffect(() => {
     const video = ref.current;
     if (!video || reduceMotion) return;
     const io = new IntersectionObserver(([entry]) => {
       if (!entry.isIntersecting) return video.pause();
       if (!video.getAttribute("src")) video.src = src;
-      video.play().catch(() => {});
+      if (!held.current) video.play().catch(() => {});
     }, { rootMargin: "200px" });
     io.observe(video);
     return () => io.disconnect();
@@ -37,10 +40,19 @@ function Clip({ src, poster, label, ratio }: { src: string; poster: string; labe
       preload="none"
       aria-label={label}
       // with native controls (reduced motion) a click is play/pause, and the controls have their own fullscreen button
-      title={reduceMotion ? undefined : "Tap or click for fullscreen"}
+      title={reduceMotion ? undefined : "Click for fullscreen · Space to pause"}
+      tabIndex={reduceMotion ? undefined : 0}
       onClick={reduceMotion ? undefined : (e) => fullscreen(e.currentTarget)}
+      onKeyDown={reduceMotion ? undefined : (e) => {
+        if (e.key === "Enter") fullscreen(e.currentTarget);
+        if (e.key !== " ") return;
+        e.preventDefault();
+        held.current = !e.currentTarget.paused;
+        if (held.current) e.currentTarget.pause();
+        else e.currentTarget.play().catch(() => {});
+      }}
       style={{ aspectRatio: ratio }}
-      className={`mt-3 w-full border border-[var(--accent)] bg-black/40 object-cover ${reduceMotion ? "" : "cursor-zoom-in"}`}
+      className={`mt-3 w-full border border-[var(--accent)] bg-black/40 object-cover focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[var(--accent)] ${reduceMotion ? "" : "cursor-zoom-in"}`}
     />
   );
 }
@@ -57,7 +69,7 @@ const links = [
 ];
 
 // icon + label; on small screens the header shows icons only (label stays for screen readers)
-function Links({ name, iconOnlyOnPhone = false }: { name: string; iconOnlyOnPhone?: boolean }) {
+export function Links({ name, iconOnlyOnPhone = false }: { name: string; iconOnlyOnPhone?: boolean }) {
   return (
     <nav aria-label={name} className="flex flex-wrap items-center gap-x-4 gap-y-2 sm:gap-x-5">
       {links.map(({ label, href, Icon }) => (
@@ -71,10 +83,10 @@ function Links({ name, iconOnlyOnPhone = false }: { name: string; iconOnlyOnPhon
 }
 
 // section headings in the resume's serif, in the palette's heading colour
-const heading = "font-serif text-2xl font-bold text-heading";
+export const heading = "font-serif text-2xl font-bold text-heading";
 
 // a project's colour pulled a quarter of the way to the palette's text, so small text stays readable on light and dark grounds
-const ink = (c: string) => `color-mix(in oklab, ${c} 75%, var(--p-text))`;
+export const ink = (c: string) => `color-mix(in oklab, ${c} 75%, var(--p-text))`;
 
 // four colours each, in the order the CSS uses: background, lines, accent, text (index.css holds the named ones)
 type Choice = { id: string; colors?: string[] };
@@ -86,7 +98,7 @@ const PALETTES = [
 ];
 const ROLES = ["Background", "Lines", "Accent", "Text"];
 
-function PaletteSwitcher() {
+export function PaletteSwitcher() {
   const [current, setCurrent] = useState(() => document.documentElement.dataset.palette ?? "paper");
   const [custom, setCustom] = useState<string[]>(() => {
     try {
@@ -150,7 +162,7 @@ function PaletteSwitcher() {
 }
 
 // counts a stat like "~1.5 min" up from zero the first time it's on screen; reduced motion shows it as is
-function CountUp({ value }: { value: string }) {
+export function CountUp({ value }: { value: string }) {
   const [, pre = "", num = "", post = ""] = value.match(/^(\D*)([\d.]+)(.*)$/) ?? [];
   const decimals = num.split(".")[1]?.length ?? 0;
   const ref = useRef<HTMLSpanElement>(null);
@@ -181,8 +193,17 @@ function CountUp({ value }: { value: string }) {
   );
 }
 
+// a project's headline number in its own colour (BPIP's in its heat ramp), counting up
+export function Stat({ project: p, className }: { project: Project; className: string }) {
+  return (
+    <span className={`inline-block bg-clip-text font-bold tabular-nums tracking-tight text-transparent ${className}`} style={{ backgroundImage: `linear-gradient(90deg, ${(p.ramp ?? [p.accent, p.accent]).map(ink).join(", ")})` }}>
+      <CountUp value={p.stat} />
+    </span>
+  );
+}
+
 // fade content up as it scrolls into view; reduced motion shows everything at once
-function useReveal() {
+export function useReveal() {
   useEffect(() => {
     const items = document.querySelectorAll<HTMLElement>("[data-reveal]");
     if (reduceMotion) return items.forEach((el) => el.setAttribute("data-shown", ""));
@@ -199,61 +220,6 @@ function useReveal() {
   }, []);
 }
 
-type Project = {
-  name: string;
-  href: string;
-  text: string;
-  stat: string;
-  caption: string;
-  tags: string;
-  clip?: { src: string; poster: string; label: string; ratio: string };
-  accent: string; // the project's own colour, taken from its clip
-  ramp?: string[]; // colour stops for the big number (BPIP's heat ramp)
-};
-
-const work: Project[] = [
-  {
-    name: "GUPTCHARA",
-    href: "https://github.com/23f2005639/LWB-Exv2",
-    text: "A privacy agent that hides faces and private info on screen before an AI agent gets to see it. I designed the agent's architecture and built the custom YOLO model behind the detection.",
-    stat: "~92%",
-    caption: "custom YOLO accuracy",
-    tags: "Custom YOLO · agent architecture · Smart India Hackathon, ISRO PS-171",
-    accent: "#f5a623", // the orange of its redaction boxes
-    clip: { src: "/guptchara-color.mp4", poster: "/guptchara-color.jpg", ratio: "960 / 478", label: "GUPTCHARA blacking out a face, card numbers and passwords on a demo profile page before the AI agent reads it" },
-  },
-  {
-    name: "PlanTo3D",
-    href: "https://github.com/23f2005639/planTo3D",
-    text: "Drop in a floor plan PDF and get a furnished 3D house you can walk through in the browser. No AI model, no LLM, just geometry, rules and Blender.",
-    stat: "~1.5 min",
-    caption: "PDF to walkable house",
-    clip: { src: "/planto3d-color.mp4", poster: "/planto3d-color.jpg", ratio: "960 / 574", label: "PlanTo3D walkthrough of a house built from a sample floor plan" },
-    tags: "Python · Blender · three.js · Poppler",
-    accent: "#e3a869", // the wood of the walkthrough
-  },
-  {
-    name: "Container Security",
-    href: "https://github.com/23f2005639/Docker_Security_Agent",
-    text: "Runs five real attacks against three deliberately weak containers, then four AI agents work out what happened and write a report.",
-    stat: "5 attacks",
-    caption: "on 3 weak containers",
-    tags: "Python · Docker · eBPF · multi-agent",
-    accent: "#ff5a4e", // the attack red in its film
-    clip: { src: "/container.mp4", poster: "/container.jpg", ratio: "16 / 9", label: "Explainer: an attacker runs five real attacks on a sandbox of containers and the host, then the scanner, monitor and network agents run together and the reporter writes a report" },
-  },
-  {
-    name: "Parking hotspots",
-    href: "https://github.com/23f2005639/parking_violation_system",
-    text: "Predicts where illegal parking piles up across 7,814 zones in Bengaluru, so enforcement knows where to go.",
-    stat: "2.83",
-    caption: "validation RMSE",
-    tags: "PyTorch · FastAPI · React · Poisson loss",
-    accent: "#ff9f1c",
-    ramp: ["#3a6fd8", "#ffd60a", "#ff9f1c", "#ff4d4d"], // its severity ramp, low to critical
-    clip: { src: "/parking.mp4", poster: "/parking.jpg", ratio: "16 / 9", label: "Explainer: each city grid cell gets a learned embedding plus time inputs, a network predicts violations per hour, then a day plays through with peak hours tripling the impact and patrols sent to the top hotspots" },
-  },
-];
 
 const about = [
   ["Now", "Exploring how reasoning models actually work. Also researching how LLMs can be used for compression, and open world models."],
@@ -341,9 +307,9 @@ export default function App() {
                 <span className="font-mono text-sm" style={{ color: ink(p.accent) }}>0{i + 1}</span>
                 <div>
                   <h3 className="text-2xl font-bold tracking-tight">
-                    <a href={p.href} className="group inline-flex items-center gap-2 underline-offset-4 hover:underline">
+                    <a href={`/work/${p.slug}`} className="group inline-flex items-center gap-2 underline-offset-4 hover:underline">
                       {p.name}
-                      <ArrowUpRight className="size-5 transition-transform group-hover:-translate-y-0.5 group-hover:translate-x-0.5" />
+                      <ArrowRight className="size-5 transition-transform group-hover:translate-x-0.5" />
                     </a>
                   </h3>
                   <p className="mt-2 max-w-prose">{p.text}</p>
@@ -355,9 +321,7 @@ export default function App() {
                   </a>
                 </div>
                 <p className="sm:text-right">
-                  <span className="inline-block bg-clip-text text-3xl font-bold tabular-nums tracking-tight text-transparent sm:text-4xl" style={{ backgroundImage: `linear-gradient(90deg, ${(p.ramp ?? [p.accent, p.accent]).map(ink).join(", ")})` }}>
-                    <CountUp value={p.stat} />
-                  </span>
+                  <Stat project={p} className="text-3xl sm:text-4xl" />
                   <span className="mt-1 block text-sm text-muted">{p.caption}</span>
                 </p>
                 {/* clips span the text and number columns so the small labels in them stay readable */}
