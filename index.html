@@ -4,17 +4,43 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Shreyas Namdeo</title>
-    <meta name="theme-color" content="#efe8dd" />
+    <meta name="theme-color" content="#efe8dd" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#1b262c" media="(prefers-color-scheme: dark)" />
     <script>
+      // WCAG contrast of two #rrggbb colours
+      window.contrast = function (a, b) {
+        var lum = function (hex) {
+          var c = [1, 3, 5].map(function (i) { var v = parseInt(hex.substr(i, 2), 16) / 255; return v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); });
+          return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+        };
+        var x = lum(a), y = lum(b);
+        return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
+      };
+      // a custom colour that can't be read on its background is pushed toward black or white until it reaches `min`
+      window.readableText = function (text, bg, min) {
+        var end = contrast("#000000", bg) > contrast("#ffffff", bg) ? 0 : 255, out = text;
+        for (var t = 0.1; contrast(out, bg) < min && t <= 1.001; t += 0.1) {
+          out = "#" + [1, 3, 5].map(function (i) { var v = parseInt(text.substr(i, 2), 16); return Math.round(v + (end - v) * t).toString(16).padStart(2, "0"); }).join("");
+        }
+        return out;
+      };
       // applies a saved palette before the first paint; the switcher calls the same function
       window.applyPalette = function (choice) {
         var root = document.documentElement, roles = ["--p-bg", "--p-rule", "--p-accent", "--p-text", "--p-glow"];
         var custom = choice.id === "custom";
         if (custom && !(Array.isArray(choice.colors) && choice.colors.length === 4 && choice.colors.every(function (c) { return /^#[0-9a-f]{6}$/i.test(c); }))) return;
+        // accent: 2.5:1 keeps the headings mixed from it visible (Paper's own orange is 2.9:1);
+        // text: 7:1, so the muted text mixed toward the background still passes 4.5:1. A mid-grey background can't reach that: it gets the best of black or white
+        var c = choice.colors || [], colors = custom ? [c[0], c[1], readableText(c[2], c[0], 2.5), readableText(c[3], c[0], 7)] : [];
         root.dataset.palette = choice.id;
-        roles.forEach(function (k, i) { custom ? root.style.setProperty(k, choice.colors[Math.min(i, 3)]) : root.style.removeProperty(k); });
+        roles.forEach(function (k, i) { custom ? root.style.setProperty(k, colors[Math.min(i, 3)]) : root.style.removeProperty(k); });
       };
-      try { var saved = JSON.parse(localStorage.getItem("palette")); if (saved && saved.id) applyPalette(saved); } catch (e) {}
+      // a saved choice wins; otherwise a dark system gets Ocean (not saved, so it follows the system next visit)
+      try {
+        var saved = JSON.parse(localStorage.getItem("palette"));
+        if (saved && saved.id) applyPalette(saved);
+        else if (matchMedia("(prefers-color-scheme: dark)").matches) applyPalette({ id: "ocean" });
+      } catch (e) {}
     </script>
     <meta name="description" content="Shreyas Namdeo. AI/ML engineer from India. Vision models, AI agents, multi-agent systems." />
     <meta property="og:type" content="website" />
@@ -26,6 +52,30 @@
     <meta property="og:image:height" content="630" />
     <meta property="og:image:alt" content="SHREYAS in orange letters on a warm paper background, with dark glyphs drifting inside them" />
     <meta name="twitter:card" content="summary_large_image" />
+    <link rel="canonical" href="https://www.shreyascloud.tech/" />
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "Person",
+        "name": "Shreyas Namdeo",
+        "url": "https://www.shreyascloud.tech/",
+        "image": "https://www.shreyascloud.tech/og.png",
+        "jobTitle": "AI/ML engineer",
+        "description": "AI/ML engineer from India. Vision models, AI agents, multi-agent systems.",
+        "address": { "@type": "PostalAddress", "addressCountry": "IN" },
+        "affiliation": [
+          { "@type": "CollegeOrUniversity", "name": "Indian Institute of Technology Madras" },
+          { "@type": "CollegeOrUniversity", "name": "International Institute of Professional Studies, DAVV" }
+        ],
+        "knowsAbout": ["Machine learning", "Computer vision", "AI agents", "Multi-agent systems", "PyTorch", "YOLO", "Retrieval-augmented generation"],
+        "sameAs": [
+          "https://github.com/23f2005639",
+          "https://www.kaggle.com/maxsn2005",
+          "https://huggingface.co/maxsn2200",
+          "https://www.linkedin.com/in/shreyas-namdeo-2119b0290/"
+        ]
+      }
+    </script>
     <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'><rect width='10' height='10'/><text x='5' y='7.6' font-family='monospace' font-size='8' fill='white' text-anchor='middle'>s</text></svg>" />
   </head>
   <body>

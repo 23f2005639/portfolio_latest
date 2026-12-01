@@ -14,6 +14,10 @@ export const ArrowUpRight = (props: Props) => <Stroke {...props}><path d="M7 17 
 
 export const ArrowDown = (props: Props) => <Stroke {...props}><path d="M12 4v16M5 13l7 7 7-7" /></Stroke>;
 
+export const ArrowRight = (props: Props) => <Stroke {...props}><path d="M4 12h16M13 5l7 7-7 7" /></Stroke>;
+
+export const ArrowLeft = (props: Props) => <Stroke {...props}><path d="M20 12H4M11 5l-7 7 7 7" /></Stroke>;
+
 export const FileText = (props: Props) => (
   <Stroke {...props}><path d="M14 3H6v18h12V7zM14 3v4h4M9 12h6M9 16h6" /></Stroke>
 );
