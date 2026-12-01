@@ -1,4 +1,5 @@
 import { lazy, Suspense, useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { flushSync } from "react-dom";
 import GlyphPortal from "@/components/ui/glyph-portal";
 import { ArrowDown, ArrowUpRight, FileText, GitHub, HuggingFace, Kaggle, LinkedIn, Mail, Palette } from "@/components/icons";
 
@@ -99,6 +100,19 @@ function PaletteSwitcher() {
     setCurrent(c.id);
     try { localStorage.setItem("palette", JSON.stringify(c)); } catch { /* storage blocked: still applies for this visit */ }
   };
+  // presets open from the clicked swatch as a growing circle; browsers without view transitions (and reduced motion) just switch
+  const reveal = (c: Choice, from: HTMLElement) => {
+    if (reduceMotion || !("startViewTransition" in document)) return choose(c);
+    const r = from.getBoundingClientRect();
+    const x = r.left + r.width / 2, y = r.top + r.height / 2;
+    const radius = Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y));
+    document.startViewTransition(() => flushSync(() => choose(c))).ready.then(() =>
+      document.documentElement.animate(
+        { clipPath: [`circle(0px at ${x}px ${y}px)`, `circle(${radius}px at ${x}px ${y}px)`] },
+        { duration: 600, easing: "cubic-bezier(0.2, 0.7, 0.2, 1)", pseudoElement: "::view-transition-new(root)" },
+      ),
+    ).catch(() => {});
+  };
   return (
     <details className="fixed bottom-20 right-4 z-50 text-sm sm:right-8">
       <summary aria-label="Change colours" title="Change colours" className="grid size-11 cursor-pointer list-none place-items-center rounded-full border border-rule bg-background shadow-lg [&::-webkit-details-marker]:hidden">
@@ -107,7 +121,7 @@ function PaletteSwitcher() {
       <div className="absolute bottom-14 right-0 w-64 rounded-lg border border-rule bg-background p-3 shadow-xl">
         <p className="mb-2 font-serif text-lg font-bold text-heading">Colours</p>
         {PALETTES.map((p) => (
-          <button key={p.id} type="button" aria-pressed={current === p.id} onClick={() => choose(p)} className="flex w-full items-center gap-3 rounded px-2 py-1.5 hover:bg-foreground/10 aria-pressed:bg-foreground/15">
+          <button key={p.id} type="button" aria-pressed={current === p.id} onClick={(e) => reveal(p, e.currentTarget)} className="flex w-full items-center gap-3 rounded px-2 py-1.5 hover:bg-foreground/10 aria-pressed:bg-foreground/15">
             <span className="flex overflow-hidden rounded">{p.colors.map((c) => <span key={c} className="size-5" style={{ background: c }} />)}</span>
             {p.name}
           </button>
@@ -132,6 +146,38 @@ function PaletteSwitcher() {
         </div>
       </div>
     </details>
+  );
+}
+
+// counts a stat like "~1.5 min" up from zero the first time it's on screen; reduced motion shows it as is
+function CountUp({ value }: { value: string }) {
+  const [, pre = "", num = "", post = ""] = value.match(/^(\D*)([\d.]+)(.*)$/) ?? [];
+  const decimals = num.split(".")[1]?.length ?? 0;
+  const ref = useRef<HTMLSpanElement>(null);
+  const [shown, setShown] = useState(reduceMotion || !num ? value : `${pre}${(0).toFixed(decimals)}${post}`);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || reduceMotion || !num) return;
+    let raf = 0;
+    const io = new IntersectionObserver(([entry]) => {
+      if (!entry.isIntersecting) return;
+      io.disconnect();
+      const start = performance.now(), end = Number(num);
+      const step = (now: number) => {
+        const t = Math.min(1, (now - start) / 1200);
+        setShown(`${pre}${(end * (1 - Math.pow(1 - t, 3))).toFixed(decimals)}${post}`); // ease-out cubic
+        if (t < 1) raf = requestAnimationFrame(step);
+      };
+      raf = requestAnimationFrame(step);
+    }, { threshold: 0.6 });
+    io.observe(el);
+    return () => { io.disconnect(); cancelAnimationFrame(raf); };
+  }, [pre, num, post, decimals]);
+  return (
+    <span ref={ref}>
+      <span aria-hidden="true">{shown}</span>
+      <span className="sr-only">{value}</span>
+    </span>
   );
 }
 
@@ -230,7 +276,7 @@ function FooterContent(): ReactNode {
       <p className="font-serif text-2xl font-bold text-heading">Contact</p>
       <h2 className="mt-4 max-w-[14ch] text-balance text-4xl font-bold leading-[0.95] tracking-tighter sm:text-7xl">
         Got a model that won't converge?{" "}
-        <a href={EMAIL} className="underline decoration-2 underline-offset-[6px] hover:decoration-4">
+        <a href={EMAIL} className="draw-underline">
           Say hi.
         </a>
       </h2>
@@ -254,7 +300,7 @@ export default function App() {
         enterLabel="Skip"
         // the name is filled with the palette's accent; the glyphs inside it take the palette's glow colour
         style={{ "--gp-paper": "var(--p-bg)", "--gp-ink": "var(--p-text)", "--gp-field": "var(--p-accent)", "--gp-foreground": "#fff", fontFamily: "inherit" }}
-        background={<Suspense fallback={null}><GlyphBackground className="absolute inset-0 text-[var(--p-glow)]" interactive={false} haze={0.95} /></Suspense>}
+        background={<Suspense fallback={null}><GlyphBackground className="absolute inset-0 text-[var(--p-glow)]" haze={0.95} /></Suspense>}
         front={
           <>
             <header className="enter absolute inset-x-4 top-5 flex justify-end text-sm [--d:700ms] sm:inset-x-8 sm:top-7">
@@ -309,8 +355,8 @@ export default function App() {
                   </a>
                 </div>
                 <p className="sm:text-right">
-                  <span className="inline-block bg-clip-text text-3xl font-bold tracking-tight text-transparent sm:text-4xl" style={{ backgroundImage: `linear-gradient(90deg, ${(p.ramp ?? [p.accent, p.accent]).map(ink).join(", ")})` }}>
-                    {p.stat}
+                  <span className="inline-block bg-clip-text text-3xl font-bold tabular-nums tracking-tight text-transparent sm:text-4xl" style={{ backgroundImage: `linear-gradient(90deg, ${(p.ramp ?? [p.accent, p.accent]).map(ink).join(", ")})` }}>
+                    <CountUp value={p.stat} />
                   </span>
                   <span className="mt-1 block text-sm text-muted">{p.caption}</span>
                 </p>
@@ -323,11 +369,11 @@ export default function App() {
 
         <section className="border-t border-rule py-14">
           <h2 data-reveal className={`mb-6 ${heading}`}>About</h2>
-          <dl data-reveal className="grid gap-x-8 gap-y-3 sm:grid-cols-[6rem_1fr]">
+          <dl data-reveal className="relative grid gap-x-8 gap-y-3 sm:grid-cols-[6rem_1fr] sm:before:absolute sm:before:inset-y-1.5 sm:before:left-[7rem] sm:before:w-px sm:before:bg-rule">
             {about.map(([when, what]) => (
               <div key={when} className="contents">
                 <dt className="font-mono text-sm text-muted sm:pt-0.5">{when}</dt>
-                <dd className="mb-3 sm:mb-0">{what}</dd>
+                <dd className="mb-3 sm:relative sm:mb-0 sm:before:absolute sm:before:-left-[calc(1rem+4px)] sm:before:top-[0.45em] sm:before:size-2 sm:before:rounded-full sm:before:bg-[var(--p-accent)]">{what}</dd>
               </div>
             ))}
           </dl>
@@ -339,9 +385,9 @@ export default function App() {
             {stack.map(([group, items], i) => (
               <div key={group} data-reveal style={{ transitionDelay: `${i * 90}ms` }}>
                 <h3 className="border-b border-rule pb-2 text-sm font-bold">{group}</h3>
-                <ul className="mt-3 space-y-1.5">
+                <ul className="mt-3 flex flex-wrap gap-2">
                   {items.map((item) => (
-                    <li key={item}>{item}</li>
+                    <li key={item} className="rounded-full border border-rule px-3 py-1 text-sm transition-colors hover:border-[var(--p-accent)] hover:text-heading">{item}</li>
                   ))}
                 </ul>
               </div>
@@ -359,6 +405,7 @@ export default function App() {
         </Suspense>
       </footer>
       <PaletteSwitcher />
+      <div className="scroll-progress" aria-hidden="true" />
     </>
   );
 }
