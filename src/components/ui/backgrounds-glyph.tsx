@@ -489,10 +489,49 @@ function GlyphBackgroundContent({
     return () => cancelFrame(tick);
   }, [playing]);
 
-  const point = (event: React.PointerEvent<HTMLDivElement>) => {
-    const rect = event.currentTarget.getBoundingClientRect();
-    return { x: event.clientX - rect.left, y: event.clientY - rect.top };
-  };
+  // native listeners, so a glyph layer inside an `inert` (decorative) wrapper can still
+  // follow the pointer: it listens on the nearest ancestor that isn't inert
+  React.useEffect(() => {
+    const container = containerRef.current;
+    if (!container || !interactive || reduce) return;
+    const target = container.closest<HTMLElement>("[inert]")?.parentElement ?? container;
+    const point = (event: PointerEvent) => {
+      const rect = container.getBoundingClientRect();
+      return { x: event.clientX - rect.left, y: event.clientY - rect.top };
+    };
+    const move = (event: PointerEvent) => {
+      const { x, y } = point(event);
+      const now = timeRef.current;
+      const trail = trailRef.current;
+      const last = trail[trail.length - 1];
+      const energy = activityRef.current;
+      const current =
+        energy.value *
+        Math.exp(-Math.max(0, now - energy.at) / ACTIVITY_DECAY);
+      activityRef.current = {
+        value: Math.min(
+          1,
+          current + (last ? Math.hypot(x - last.x, y - last.y) : 0) / 600,
+        ),
+        at: now,
+      };
+      if (last && Math.hypot(x - last.x, y - last.y) < 18) return;
+      trailRef.current = [
+        ...trail.filter((p) => now - p.t < TRAIL_LIFE).slice(1 - TRAIL),
+        { x, y, t: now },
+      ];
+    };
+    const down = (event: PointerEvent) => {
+      const { x, y } = point(event);
+      spawn(x, y);
+    };
+    target.addEventListener("pointermove", move);
+    target.addEventListener("pointerdown", down);
+    return () => {
+      target.removeEventListener("pointermove", move);
+      target.removeEventListener("pointerdown", down);
+    };
+  }, [interactive, reduce]);
 
   return (
     <div
@@ -500,36 +539,8 @@ function GlyphBackgroundContent({
       data-slot="glyph-background"
       className={cn("relative size-full overflow-hidden", className)}
       {...props}
-      onPointerMove={(event) => {
-        onPointerMove?.(event);
-        if (!interactive || reduce) return;
-        const { x, y } = point(event);
-        const now = timeRef.current;
-        const trail = trailRef.current;
-        const last = trail[trail.length - 1];
-        const energy = activityRef.current;
-        const current =
-          energy.value *
-          Math.exp(-Math.max(0, now - energy.at) / ACTIVITY_DECAY);
-        activityRef.current = {
-          value: Math.min(
-            1,
-            current + (last ? Math.hypot(x - last.x, y - last.y) : 0) / 600,
-          ),
-          at: now,
-        };
-        if (last && Math.hypot(x - last.x, y - last.y) < 18) return;
-        trailRef.current = [
-          ...trail.filter((p) => now - p.t < TRAIL_LIFE).slice(1 - TRAIL),
-          { x, y, t: now },
-        ];
-      }}
-      onPointerDown={(event) => {
-        onPointerDown?.(event);
-        if (!interactive || reduce) return;
-        const { x, y } = point(event);
-        spawn(x, y);
-      }}
+      onPointerMove={onPointerMove}
+      onPointerDown={onPointerDown}
     >
       <canvas
         ref={canvasRef}
